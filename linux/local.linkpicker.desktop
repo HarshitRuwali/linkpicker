@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LinkPicker
+Comment=Choose which browser opens a link
+Exec=linkpicker %U
+Icon=local.linkpicker
+Categories=Network;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/linkpicker;

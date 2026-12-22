@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "LinkPicker",
+  "version": "0.1",
+  "description": "Right-click a link to open it in another browser. Requires the LinkPicker Mac app.",
+  "permissions": ["contextMenus"],
+  "background": { "service_worker": "background.js" }
+}

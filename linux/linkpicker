@@ -1,0 +1,143 @@
+#!/usr/bin/python3
+"""Choose which browser opens a link."""
+import sys
+from urllib.parse import urlsplit
+
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+APP_ID = "local.linkpicker"
+WEB_TYPES = ("x-scheme-handler/http", "x-scheme-handler/https")
+
+
+def web_url(arg):
+    """Any web page can trigger linkpicker:<url>, so only http(s) gets through."""
+    if arg.lower().startswith("linkpicker:"):
+        arg = arg[len("linkpicker:"):]
+    try:
+        parts = urlsplit(arg)
+        return arg if parts.scheme in ("http", "https") and parts.hostname else None
+    except ValueError:
+        return None
+
+
+def browsers():
+    handlers = [a for a in Gio.AppInfo.get_all_for_type(WEB_TYPES[1]) if a.get_id() != f"{APP_ID}.desktop"]
+    # Other apps claim https too; browsers list themselves under WebBrowser.
+    real = [a for a in handlers if "WebBrowser" in (a.get_categories() or "").split(";")]
+    return sorted(real or handlers, key=lambda a: a.get_name().casefold())
+
+
+class LinkPicker(Gtk.Application):
+    def __init__(self):
+        # Raw arguments, because Gio.File can rewrite web addresses.
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+
+    def do_command_line(self, command_line):
+        args = command_line.get_arguments()[1:]
+        urls = [url for url in map(web_url, args) if url]
+        if urls:
+            self.show_picker(urls)
+        elif not args:
+            self.show_setup()
+        return 0
+
+    def new_window(self, title, text):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                      margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
+        label = Gtk.Label(label=text, xalign=0, wrap=True, max_width_chars=48, margin_bottom=6)
+        box.append(label)
+        window = Gtk.ApplicationWindow(application=self, title=title, child=box, resizable=False, default_width=360)
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        window.add_controller(keys)
+        return window, box, label, keys
+
+    def show_picker(self, urls):
+        host = urlsplit(urls[0]).hostname
+        title = f"Open {len(urls)} links in" if len(urls) > 1 else f"Open {host} in"
+        window, box, label, keys = self.new_window(title, urls[0])
+        label.set_wrap(False)
+        label.set_ellipsize(Pango.EllipsizeMode.END)
+        label.set_tooltip_text("\n".join(urls))
+
+        def opened(app, result):
+            try:
+                app.launch_uris_finish(result)
+                window.close()
+            except GLib.Error as error:
+                label.set_text(f"Could not open {app.get_name()}: {error.message}")
+                window.present()
+
+        def choose(app):
+            # Hide rather than close: exiting before the launch finishes can lose the link.
+            window.set_visible(False)
+            app.launch_uris_async(urls, window.get_display().get_app_launch_context(), None, opened)
+
+        apps = browsers()
+        if not apps:
+            label.set_text("No browsers found.")
+        for number, app in enumerate(apps, 1):
+            row = Gtk.Box(spacing=10)
+            row.append(Gtk.Image(gicon=app.get_icon(), pixel_size=24))
+            row.append(Gtk.Label(label=app.get_name(), xalign=0, hexpand=True))
+            if number < 10:
+                row.append(Gtk.Label(label=str(number), css_classes=["dim-label"]))
+            button = Gtk.Button(child=row, css_classes=["flat"])
+            button.connect("clicked", lambda _button, app=app: choose(app))
+            box.append(button)
+
+        def key_pressed(_keys, keyval, _code, _state):
+            char = chr(Gdk.keyval_to_unicode(keyval))
+            if keyval == Gdk.KEY_Escape:
+                window.close()
+            elif char in "123456789" and int(char) <= len(apps):
+                choose(apps[int(char) - 1])
+            else:
+                return False
+            return True
+
+        keys.connect("key-pressed", key_pressed)
+        window.present()
+
+    def show_setup(self):
+        me = next((a for a in Gio.AppInfo.get_all_for_type(WEB_TYPES[1]) if a.get_id() == f"{APP_ID}.desktop"), None)
+        default = Gio.AppInfo.get_default_for_type(WEB_TYPES[1], False)
+        ready = "LinkPicker is ready. Click a link in any app and choose a browser."
+        is_default = default is not None and default.get_id() == f"{APP_ID}.desktop"
+        window, box, label, _keys = self.new_window("LinkPicker", ready if is_default else (
+            "Make LinkPicker your default browser, and links clicked in other apps "
+            "will show a list of your browsers." if me else "LinkPicker isn't installed. Install the package first."))
+
+        def make_default(button):
+            try:
+                for web_type in WEB_TYPES:
+                    me.set_as_default_for_type(web_type)
+                label.set_text(ready)
+                button.set_visible(False)
+            except GLib.Error as error:
+                label.set_text(f"Could not change the default browser: {error.message}")
+
+        if me and not is_default:
+            button = Gtk.Button(label="Make Default", css_classes=["suggested-action"])
+            button.connect("clicked", make_default)
+            box.append(button)
+        window.present()
+
+
+def self_check():
+    assert web_url("https://a.com/x?q=%20b#f") == "https://a.com/x?q=%20b#f"
+    assert web_url("linkpicker:https://a.com/x?u=http://c.d#f") == "https://a.com/x?u=http://c.d#f"
+    for bad in ("linkpicker:file:///etc/passwd", "linkpicker:javascript:alert(1)", "file:///etc/passwd",
+                "linkpicker:linkpicker:https://a.com", "https://", "http://[bad", "--help", ""):
+        assert web_url(bad) is None, bad
+    print("ok; browsers:", ", ".join(a.get_name() for a in browsers()) or "none")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-check"]:
+        self_check()
+    else:
+        sys.exit(LinkPicker().run(sys.argv))
