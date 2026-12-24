@@ -7,7 +7,7 @@ chrome.runtime.onInstalled.addListener(() =>
   })
 );
 
-// Handing the page an external scheme opens the Mac app; the page itself stays put.
+// Handing the page an external scheme opens the LinkPicker app; the page itself stays put.
 chrome.contextMenus.onClicked.addListener((info, tab) =>
   chrome.tabs.update(tab.id, { url: "linkpicker:" + info.linkUrl })
 );
