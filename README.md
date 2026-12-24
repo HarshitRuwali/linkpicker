@@ -8,11 +8,7 @@ Runs on macOS, Windows and Linux.
 
 ## Install
 
-1. Open the latest passing run on `main` in
-   [Actions > Packages](https://github.com/HarshitRuwali/linkpicker/actions/workflows/packages.yml?query=branch%3Amain+is%3Asuccess).
-   You need to be signed in to GitHub.
-2. Under **Artifacts**, download `linkpicker-macos` or `linkpicker-linux-windows` and unzip it.
-3. Use the file for your system:
+Download the file for your system from the [latest release](https://github.com/HarshitRuwali/linkpicker/releases/latest):
 
 | System | File | How |
 | --- | --- | --- |
@@ -30,9 +26,10 @@ on another computer. On macOS, allow it in System Settings > Privacy & Security.
 
 Click a link in any app that isn't a browser, then pick a browser with the mouse or its number. Press Esc to open nothing.
 
-To right-click links on web pages, install the extension in Chrome or another Chromium browser: open
-`chrome://extensions`, turn on Developer mode, click **Load unpacked** and select the `extension` folder from this
-repository. Then use right-click > **Open Link With…**. The browser may ask for permission to open LinkPicker.
+To right-click links on web pages, install the extension in Chrome or another Chromium browser. Download
+`linkpicker-extension-<version>.zip` from the [latest release](https://github.com/HarshitRuwali/linkpicker/releases/latest)
+and unzip it somewhere permanent. Open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and select
+the unzipped folder. Then use right-click > **Open Link With…**. The browser may ask for permission to open LinkPicker.
 
 On macOS, apps that support Services also offer right-click > Services > Open Link With….
 
@@ -56,7 +53,10 @@ Each platform has its own small app: `macos/main.swift`, `windows/LinkPicker.cs`
   Mac, and needs Xcode 27.
 - `macos/build.sh install` builds the Mac app and installs it on this Mac.
 - `linux/linkpicker --self-check` checks link handling and lists the browsers found.
-- The version number is in `VERSION`.
+- The version number is in `VERSION` and `extension/manifest.json`. The build fails if they differ.
 
 The [Packages workflow](.github/workflows/packages.yml) builds all of them for every pull request and every push to
 `main`, and attaches them to the run.
+
+To release, change the version number, merge to `main`, then push a matching tag such as `v0.1.0`. The workflow builds the
+packages again and publishes them as a GitHub release.

@@ -46,5 +46,6 @@ cp assets/icon.svg "$tar/local.linkpicker.svg"
 tar -C "$work" --owner=0 --group=0 -czf "dist/linkpicker-$version-linux.tar.gz" "linkpicker-$version"
 
 # Browser extension
+grep -qF "\"version\": \"$version\"" extension/manifest.json || { echo "extension/manifest.json and VERSION differ" >&2; exit 1; }
 rm -f "dist/linkpicker-extension-$version.zip"
 (cd extension && zip -qr "../dist/linkpicker-extension-$version.zip" manifest.json background.js)
