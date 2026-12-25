@@ -13,15 +13,20 @@ cp macos/Info.plist "$app/Contents/"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 
+# The slow part, so both run at once, alongside the icons.
+compiles=()
+for arch in arm64 x86_64; do
+    swiftc -O -swift-version 5 -target $arch-apple-macos15.0 macos/main.swift -o "build/LinkPicker-$arch" &
+    compiles+=($!)
+done
+
 for size in 16 32 128 256 512; do
     sips -z $size $size assets/icon.png --out "build/icon.iconset/icon_${size}x${size}.png" >/dev/null
     sips -z $((size * 2)) $((size * 2)) assets/icon.png --out "build/icon.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns build/icon.iconset -o "$app/Contents/Resources/LinkPicker.icns"
 
-for arch in arm64 x86_64; do
-    swiftc -O -swift-version 5 -target $arch-apple-macos15.0 macos/main.swift -o "build/LinkPicker-$arch"
-done
+for pid in "${compiles[@]}"; do wait "$pid"; done   # a bare wait would hide a failed compile
 lipo -create build/LinkPicker-arm64 build/LinkPicker-x86_64 -output "$app/Contents/MacOS/LinkPicker"
 codesign --force --sign - "$app"
 "$app/Contents/MacOS/LinkPicker" --self-check
